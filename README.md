@@ -1,37 +1,55 @@
-# Smart Attendance System with Face Recognition
+# AttendAI — Face Recognition Attendance System
 
-A complete college project demonstrating face recognition-based attendance management using **OpenCV LBPH Face Recognizer only** (NO dlib, NO face_recognition library).
+**AttendAI** is a face-recognition attendance system built with Python, OpenCV,
+and Flask. It registers students via webcam, marks attendance automatically
+using LBPH recognition, and monitors for unknown faces — sending instant
+email alerts with captured photos to the class advisor and HOD. A web
+dashboard provides live attendance, weekly analytics, low-attendance
+warnings, and CSV/PDF report exports.
 
-**Status:** ✅ **PRODUCTION READY FOR SCIENCE EXPO**
+**Status:** ✅ Production ready
 
 ## 🚀 Quick Start (60 seconds)
 
 ```bash
-# Start monitoring with email alerts
-python run_monitoring.py
+# Install dependencies (use `py` on Windows if `python` is not on PATH)
+pip install -r requirements.txt
 
-# Or use interactive menu
+# One-command launcher (desktop app, CLI, monitoring, dashboard)
 python START.py
 
-# Or verify system first
-python science_expo_ready.py
+# Or start monitoring with email alerts directly
+python run_monitoring.py
+
+# Or start the interactive CLI
+python main.py
+
+# Or start the web dashboard
+python app.py
 ```
+
+The web dashboard runs at `http://localhost:5000` and requires login.
+Default accounts: `admin` / `admin123` (change it from the dashboard) and
+`viewer` / `viewer123`.
 
 ## Features
 
 - **Face Registration**: Capture multiple face angles from webcam
 - **LBPH Training**: Train using OpenCV's Local Binary Pattern Histogram
 - **Real-time Recognition**: Live face detection and identification
-- **Automatic Attendance**: Mark presence with timestamp
-- **Unknown Detection**: Detect and alert unauthorized persons
-- **Email Alerts**: Send alerts to Class Advisor and HOD
-- **PDF Reports**: Daily, monthly, and security alert PDFs
-- **30-Day Batch System**: Auto-renewal with reminders
-- **Scheduled Tasks**: 9AM-4:30PM automated operation
+- **Automatic Attendance**: Mark presence with duplicate protection
+- **Unknown Detection**: Detect intruders, capture photos, and email alerts
+- **Email Alerts**: Instant unknown-person alerts + daily reports to Class Advisor and HOD
+- **Low-Attendance Warnings**: Configurable threshold and check period
+- **Web Dashboard**: Login-protected Flask UI with weekly/monthly analytics
+- **PDF & CSV Reports**: Daily, monthly, security alerts, and attendance exports
+- **30-Day Batch System**: Auto-renewal with expiry reminders
+- **Scheduled Tasks**: 9AM–4:30PM automated operation via APScheduler
 - **SQLite Database**: Persistent storage with indexes
 - **Structured Logging**: Centralized logging with rotation
-- **Environment Variables**: Secure credential management
-- **Web Dashboard**: Optional Flask-based web interface
+- **Environment Variables**: Secure credential management via `.env`
+- **Electron Desktop App**: Native window wrapping the dashboard
+- **Docker Support**: Containerized deployment
 
 ## ✨ NEW: Monitoring Mode with Email Alerts (Science Expo Ready)
 
@@ -56,27 +74,40 @@ python science_expo_ready.py
 ## Project Structure
 
 ```
-smart_attendance/
+AttendAI/
 │
-├── config.py              # Configuration settings
-├── main.py                # Main menu application
+├── START.py               # One-command launcher
+├── main.py                # Interactive CLI
+├── app.py                 # Flask web dashboard + REST API
+├── run_monitoring.py      # Headless monitoring entry point
+├── attendance_engine.py   # Core recognition engine
 ├── register_faces.py      # Face registration module
 ├── train.py               # Model training module
-├── attendance_engine.py   # Core recognition engine
+├── auth.py                # Dashboard authentication
+├── config.py              # Configuration settings
 ├── database.py            # SQLite database operations
 ├── scheduler.py           # APScheduler automated tasks
 ├── pdf_generator.py       # PDF report generation
 ├── email_sender.py        # Email notification system
 ├── logger.py              # Structured logging
+├── reset.py / reset.bat   # Wipe all data
+│
+├── templates/             # Web dashboard pages
+├── electron/              # Electron desktop wrapper
+├── tests/                 # Pytest suite
+├── docs/                  # Architecture, API, deployment docs
+├── Science_Expo_Presentation/  # Presentation materials
 │
 ├── dataset/               # Captured face images
-├── trainer/               # Trained model files
-├── unknown_faces/         # Unknown person snapshots
+├── trainer/               # Trained model + label map
+├── captured_alerts/       # Unknown person snapshots
+├── attendance_logs/       # Attendance CSV exports
 ├── reports/               # Generated PDF reports
 ├── logs/                  # Application logs
 │
 ├── attendance.db          # SQLite database
 ├── requirements.txt       # Dependencies
+├── requirements-dev.txt   # Dev/test dependencies
 ├── .env.example           # Environment template
 ├── .gitignore             # Git exclusions
 └── README.md              # Documentation
@@ -394,7 +425,7 @@ MIT License - Free for educational use.
 
 ## Author
 
-College Project - Smart Attendance System
+College Project - AttendAI
 
 ---
 

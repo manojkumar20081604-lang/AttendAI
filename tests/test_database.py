@@ -1,112 +1,17 @@
 """
-Unit Tests for Smart Attendance System v2
+Unit Tests for AttendAI
 """
 
 import pytest
 import sqlite3
-import os
 import sys
 from pathlib import Path
-from datetime import date, datetime
-import tempfile
-import shutil
+from datetime import date, timedelta
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import config
 import database
-
-
-@pytest.fixture
-def test_db():
-    """Create a temporary test database"""
-    test_db_path = Path(tempfile.gettempdir()) / "test_attendance.db"
-    
-    if test_db_path.exists():
-        test_db_path.unlink()
-    
-    conn = sqlite3.connect(str(test_db_path))
-    c = conn.cursor()
-    
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS batches (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            start_date TEXT NOT NULL,
-            end_date TEXT NOT NULL,
-            class_name TEXT,
-            status TEXT DEFAULT 'active'
-        )
-    """)
-    
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS people (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL,
-            role TEXT NOT NULL,
-            roll_number TEXT,
-            email TEXT,
-            class_name TEXT,
-            batch_id INTEGER,
-            active INTEGER DEFAULT 1,
-            registered_at TEXT
-        )
-    """)
-    
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS attendance (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            person_id INTEGER,
-            name TEXT,
-            roll_number TEXT,
-            date TEXT,
-            time_in TEXT,
-            status TEXT DEFAULT 'present',
-            batch_id INTEGER
-        )
-    """)
-    
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS movement_log (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            person_id INTEGER,
-            name TEXT,
-            role TEXT,
-            timestamp TEXT,
-            event_type TEXT,
-            batch_id INTEGER
-        )
-    """)
-    
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS alerts (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            timestamp TEXT,
-            image_path TEXT,
-            pdf_path TEXT,
-            location TEXT,
-            alert_sent INTEGER DEFAULT 0,
-            alert_id TEXT
-        )
-    """)
-    
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS settings (
-            key TEXT PRIMARY KEY,
-            value TEXT
-        )
-    """)
-    
-    conn.commit()
-    conn.close()
-    
-    original_db_path = config.DB_PATH
-    config.DB_PATH = test_db_path
-    
-    yield test_db_path
-    
-    config.DB_PATH = original_db_path
-    if test_db_path.exists():
-        test_db_path.unlink()
 
 
 class TestDatabaseFunctions:
@@ -152,7 +57,7 @@ class TestDatabaseFunctions:
         people = database.get_active_people()
         
         assert len(people) >= 2
-        names = [p[1] for p in people]
+        names = [p['name'] for p in people]
         assert "User 1" in names
         assert "User 2" in names
     
@@ -166,7 +71,7 @@ class TestDatabaseFunctions:
         
         attendance = database.get_today_attendance()
         assert len(attendance) >= 1
-        names = [a[2] for a in attendance]
+        names = [a['name'] for a in attendance]
         assert "Test Student" in names
     
     def test_mark_attendance_duplicate(self, test_db):
@@ -181,12 +86,12 @@ class TestDatabaseFunctions:
     
     def test_remove_person(self, test_db):
         """Test removing a person"""
-        person_id = database.add_person("To Remove", "student", "REM001")
+        assert database.add_person("To Remove", "student", "REM001") is not None
         
         database.remove_person("To Remove")
         
         people = database.get_active_people()
-        names = [p[1] for p in people]
+        names = [p['name'] for p in people]
         assert "To Remove" not in names
     
     def test_attendance_summary(self, test_db):
@@ -213,7 +118,7 @@ class TestDatabaseFunctions:
     
     def test_save_alert(self, test_db):
         """Test saving alerts"""
-        alert_id, alert_db_id = database.save_alert("/test/image.jpg", "/test/report.pdf", "Test Location")
+        alert_db_id, alert_id = database.save_alert("/test/image.jpg", "/test/report.pdf", "Test Location")
         
         assert alert_id is not None
         assert alert_db_id is not None
@@ -239,6 +144,40 @@ class TestDatabaseFunctions:
         assert 'total_people' in stats
         assert 'total_students' in stats
         assert stats['total_students'] >= 1
+    
+    def test_person_attendance_rate_90_days(self, test_db):
+        """Working days must stay realistic for long periods (regression)"""
+        person_id = database.add_person("Rate Test", "student", "RATE001")
+        
+        rate = database.get_person_attendance_rate(person_id, days=90)
+        
+        assert rate['present_days'] == 0
+        assert 60 <= rate['working_days'] <= 70
+    
+    def test_reactivate_soft_deleted_person(self, test_db):
+        """Re-registering a removed person should reactivate the old row"""
+        database.create_batch()
+        person_id = database.add_person("ReAdd Test", "student", "RE001")
+        assert person_id is not None
+        
+        database.remove_person("ReAdd Test")
+        assert database.get_person_by_name("ReAdd Test") is None
+        
+        new_id = database.add_person("ReAdd Test", "student", "RE002")
+        
+        assert new_id == person_id
+        person = database.get_person_by_name("ReAdd Test")
+        assert person['roll_number'] == "RE002"
+    
+    def test_alert_ids_are_unique(self, test_db):
+        """Alerts created in the same second must not collide"""
+        first_db_id, first_alert_id = database.save_alert("/a.jpg", "", "loc")
+        second_db_id, second_alert_id = database.save_alert("/b.jpg", "", "loc")
+        
+        assert first_alert_id is not None
+        assert second_alert_id is not None
+        assert first_alert_id != second_alert_id
+        assert first_db_id != second_db_id
 
 
 class TestBatchFunctions:
@@ -253,7 +192,7 @@ class TestBatchFunctions:
         
         batch = database.get_active_batch()
         assert batch is not None
-        assert batch[4] == 'active'
+        assert batch['status'] == 'active'
     
     def test_batch_progress(self, test_db):
         """Test batch progress"""
@@ -274,6 +213,48 @@ class TestBatchFunctions:
         
         batch = database.get_active_batch()
         assert batch is None
+    
+    def test_batch_day_flags(self, test_db):
+        """is_last_day / is_expired flags follow the batch end date"""
+        def insert_batch(end_date):
+            conn = sqlite3.connect(str(test_db))
+            conn.execute(
+                "INSERT INTO batches (start_date, end_date, class_name, status) VALUES (?, ?, ?, 'active')",
+                ((end_date - timedelta(days=30)).isoformat(), end_date.isoformat(), "Test Class"),
+            )
+            conn.commit()
+            conn.close()
+        
+        # Day before the end: batch stays fully open
+        insert_batch(date.today() + timedelta(days=1))
+        progress = database.get_batch_progress()
+        assert progress['days_remaining'] == 1
+        assert not progress['is_last_day']
+        assert not progress['is_expired']
+        database.close_batch(progress['id'])
+        
+        # End date itself: still active so the final day can be marked
+        insert_batch(date.today())
+        progress = database.get_batch_progress()
+        assert progress['days_remaining'] == 0
+        assert progress['is_last_day']
+        assert not progress['is_expired']
+        database.close_batch(progress['id'])
+        
+        # After the end date: expired, ready to be closed by the scheduler
+        insert_batch(date.today() - timedelta(days=1))
+        progress = database.get_batch_progress()
+        assert progress['days_remaining'] == 0
+        assert progress['is_last_day']
+        assert progress['is_expired']
+    
+    def test_create_batch_resets_reminder_milestones(self, test_db):
+        """Creating a new batch clears the previous reminder milestones"""
+        database.set_setting("batch_reminders_sent", "5,1")
+        
+        database.create_batch()
+        
+        assert database.get_setting("batch_reminders_sent") in ("", None)
 
 
 class TestConfig:

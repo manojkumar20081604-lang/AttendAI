@@ -1,12 +1,11 @@
 """
-Database Module for Smart Attendance System v2
+Database Module for AttendAI
 All SQLite database operations
 """
 
 import sqlite3
 import threading
 from datetime import datetime, date, timedelta
-from pathlib import Path
 import config
 from logger import get_logger
 
@@ -217,6 +216,13 @@ def create_batch():
         batch_id = c.lastrowid
         conn.commit()
         logger.info(f"Created new batch: {batch_id}")
+        
+        # Reset reminder milestones for the new batch
+        try:
+            set_setting("batch_reminders_sent", "")
+        except Exception as e:
+            logger.warning(f"Could not reset batch reminder milestones: {e}")
+        
         return batch_id
     except Exception as e:
         logger.error(f"Failed to create batch: {e}")
@@ -257,7 +263,7 @@ def get_batch_progress():
         'days_total': max(1, days_total),
         'days_elapsed': max(1, days_elapsed),
         'days_remaining': max(0, days_remaining),
-        'is_last_day': days_remaining <= 1,
+        'is_last_day': days_remaining <= 0,
         'is_expired': days_remaining < 0
     }
 
@@ -307,7 +313,28 @@ def add_person(name, role, roll_number="", email="", batch_id=None):
         conn.commit()
         logger.info(f"Added person: {safe_name} (ID: {person_id})")
         return person_id
-    except sqlite3.IntegrityError as e:
+    except sqlite3.IntegrityError:
+        # Person exists - if soft-deleted, reactivate instead of failing
+        conn.rollback()
+        try:
+            c.execute(
+                "SELECT id, active FROM people WHERE name=? COLLATE NOCASE AND batch_id IS ?",
+                (safe_name, batch_id),
+            )
+            existing = c.fetchone()
+            if existing and not existing['active']:
+                c.execute("""
+                    UPDATE people
+                    SET role=?, roll_number=?, email=?, class_name=?, active=1, registered_at=?
+                    WHERE id=?
+                """, (role, _safe_name(roll_number) or "", _safe_name(email) or "",
+                      config.ATTENDANCE_CONFIG.get("class_name", ""),
+                      datetime.now().isoformat(), existing['id']))
+                conn.commit()
+                logger.info(f"Reactivated person: {safe_name} (ID: {existing['id']})")
+                return existing['id']
+        except Exception as e:
+            logger.error(f"Failed to reactivate person: {e}")
         logger.warning(f"Person already exists: {safe_name}")
         return None
     except Exception as e:
@@ -547,7 +574,7 @@ def save_alert(image_path, pdf_path, location):
         conn = get_connection()
         c = conn.cursor()
         
-        alert_id = f"ALERT-{datetime.now().strftime('%Y%m%d%H%M%S')}"
+        alert_id = f"ALERT-{datetime.now().strftime('%Y%m%d%H%M%S%f')}"
         
         c.execute("""
             INSERT INTO alerts (timestamp, image_path, pdf_path, location, alert_sent, alert_id)
@@ -564,15 +591,15 @@ def save_alert(image_path, pdf_path, location):
         return None, None
 
 
-def mark_alert_sent(alert_id):
-    """Mark alert as sent. Returns True on success."""
-    if not alert_id:
+def mark_alert_sent(alert_db_id):
+    """Mark alert as sent by database row id. Returns True on success."""
+    if not alert_db_id:
         return False
     
     try:
         conn = get_connection()
         c = conn.cursor()
-        c.execute("UPDATE alerts SET alert_sent=1 WHERE id=?", (alert_id,))
+        c.execute("UPDATE alerts SET alert_sent=1 WHERE id=?", (alert_db_id,))
         conn.commit()
         return c.rowcount > 0
     except Exception as e:
@@ -700,11 +727,11 @@ def get_person_attendance_rate(person_id, days=30):
     """, (person_id, start_date, end_date))
     present_days = c.fetchone()[0] or 0
     
-    working_days = min(days, 30)
+    working_days = 0
     for i in range(days):
         check_date = date.today() - timedelta(days=i)
-        if check_date.weekday() >= 5:
-            working_days -= 1
+        if check_date.weekday() < 5:
+            working_days += 1
     
     working_days = max(1, working_days)
     

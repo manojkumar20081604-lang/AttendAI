@@ -1,5 +1,5 @@
 """
-Smart Attendance System - Web Dashboard
+AttendAI - Web Dashboard
 Optional Flask-based web interface for attendance management
 """
 
@@ -18,6 +18,7 @@ import config
 import database
 import email_sender
 import auth
+import attendance_engine
 from logger import get_logger
 
 logger = get_logger()
@@ -106,6 +107,7 @@ def login_page():
 
 
 @app.route("/api/v1/auth/login", methods=["POST"])
+@rate_limit(calls=10, period=60)
 def api_login():
     """Login API endpoint."""
     data = request.json if request.is_json else {}
@@ -122,6 +124,7 @@ def api_login():
         session['user'] = user['username']
         session['role'] = user['role']
         session['name'] = user['name']
+        session['login_time'] = time.time()
         logger.info(f"User logged in: {username}")
         return jsonify({
             "success": True,
@@ -189,24 +192,28 @@ def api_health():
 
 
 @app.route("/api/v1/stats")
+@auth.login_required
 def api_stats():
     """API endpoint for statistics."""
     return jsonify(database.get_stats())
 
 
 @app.route("/api/v1/analytics/weekly")
+@auth.login_required
 @rate_limit(calls=30, period=60)
 def api_analytics_weekly():
     """Get weekly attendance trends (last 7 days)."""
+    data = database.get_weekly_attendance()
     return jsonify({
-        "data": database.get_weekly_attendance(),
+        "data": data,
         "summary": {
-            "avg_rate": round(sum(d['rate'] for d in database.get_weekly_attendance()) / 7, 1)
+            "avg_rate": round(sum(d['rate'] for d in data) / len(data), 1) if data else 0
         }
     })
 
 
 @app.route("/api/v1/analytics/monthly")
+@auth.login_required
 @rate_limit(calls=30, period=60)
 def api_analytics_monthly():
     """Get monthly attendance trends (last 30 days)."""
@@ -217,6 +224,7 @@ def api_analytics_monthly():
 
 
 @app.route("/api/v1/analytics/rates")
+@auth.login_required
 @rate_limit(calls=30, period=60)
 def api_analytics_rates():
     """Get attendance rates for all students."""
@@ -229,6 +237,7 @@ def api_analytics_rates():
 
 
 @app.route("/api/v1/analytics/low-attendance")
+@auth.login_required
 @rate_limit(calls=30, period=60)
 def api_analytics_low():
     """Get students with low attendance."""
@@ -236,15 +245,17 @@ def api_analytics_low():
     days = request.args.get("days", 30, type=int)
     threshold = max(50, min(95, threshold))
     days = max(7, min(90, days))
+    students = database.get_low_attendance_students(threshold, days)
     return jsonify({
-        "data": database.get_low_attendance_students(threshold, days),
+        "data": students,
         "threshold": threshold,
         "period_days": days,
-        "count": len(database.get_low_attendance_students(threshold, days))
+        "count": len(students)
     })
 
 
 @app.route("/api/v1/analytics/person/<int:person_id>")
+@auth.login_required
 @rate_limit(calls=30, period=60)
 def api_analytics_person(person_id):
     """Get attendance history for a specific person."""
@@ -266,6 +277,7 @@ def api_analytics_person(person_id):
 
 
 @app.route("/api/v1/alerts/low-attendance/send", methods=["POST"])
+@auth.login_required
 @rate_limit(calls=5, period=60)
 def api_send_low_attendance_alert():
     """Manually trigger low attendance alert email."""
@@ -284,6 +296,7 @@ def api_send_low_attendance_alert():
 
 
 @app.route("/api/v1/alerts/settings", methods=["GET"])
+@auth.login_required
 def api_get_alert_settings():
     """Get alert settings."""
     return jsonify({
@@ -295,6 +308,7 @@ def api_get_alert_settings():
 
 @app.route("/api/v1/alerts/settings", methods=["POST"])
 @require_json
+@auth.login_required
 def api_save_alert_settings():
     """Save alert settings."""
     threshold = request.json.get("threshold")
@@ -316,6 +330,7 @@ def api_save_alert_settings():
 
 
 @app.route("/api/v1/attendance/today")
+@auth.login_required
 @rate_limit(calls=60, period=60)
 def api_today_attendance():
     """Get today's attendance records."""
@@ -336,6 +351,7 @@ def api_today_attendance():
 
 
 @app.route("/api/v1/people")
+@auth.login_required
 @rate_limit(calls=60, period=60)
 def api_people():
     """Get all registered people."""
@@ -355,6 +371,7 @@ def api_people():
 
 
 @app.route("/api/v1/summary")
+@auth.login_required
 def api_summary():
     """Get attendance summary for today."""
     stats = database.get_stats()
@@ -420,6 +437,7 @@ def stop_camera():
 
 
 @app.route("/api/v1/camera/status")
+@auth.login_required
 def camera_status():
     """Get camera status."""
     from attendance_engine import get_engine
@@ -428,6 +446,7 @@ def camera_status():
 
 
 @app.route("/api/v1/reports/export")
+@auth.login_required
 def export_report():
     """Export attendance to CSV."""
     start = request.args.get("start", (date.today() - timedelta(days=7)).isoformat())
@@ -479,6 +498,8 @@ def api_send_report():
     """Send daily report."""
     import pdf_generator
     pdf_path = pdf_generator.generate_daily_report()
+    if not pdf_path:
+        return jsonify({"success": False, "error": "Failed to generate report"}), 500
     email_sender.send_daily_report(None, pdf_path)
     return jsonify({"success": True, "message": "Report queued for sending"})
 
@@ -526,16 +547,21 @@ def api_save_settings():
 @app.route("/register")
 def register_page():
     """Registration page."""
+    if not auth.is_authenticated():
+        return redirect(url_for('login_page'))
     return render_template("register.html")
 
 
 @app.route("/analytics")
 def analytics_page():
     """Analytics dashboard page."""
+    if not auth.is_authenticated():
+        return redirect(url_for('login_page'))
     return render_template("analytics.html")
 
 
 @app.route("/api/v1/register/upload", methods=["POST"])
+@auth.login_required
 def api_register_upload():
     """Handle registration with image upload."""
     try:
@@ -612,17 +638,21 @@ def api_register_upload():
         return jsonify({"success": False, "error": str(e)})
 
 
+# Initialize schema for every entry point (script, WSGI server, test client)
+database.init_database()
+if not database.get_active_batch():
+    database.create_batch()
+
+
 if __name__ == "__main__":
-    logger.info("Starting Smart Attendance System - Web Dashboard")
+    logger.info("Starting AttendAI - Web Dashboard")
     print("\n" + "=" * 60)
-    print("   SMART ATTENDANCE SYSTEM - Web Dashboard")
+    print("   ATTENDAI - Web Dashboard")
     print("=" * 60)
     print(f"   -> Dashboard: http://localhost:{config.FLASK_PORT}")
     print(f"   -> API: http://localhost:{config.FLASK_PORT}/api")
     print(f"   -> Debug: {config.FLASK_DEBUG}")
     print("=" * 60 + "\n")
-    
-    database.init_database()
     
     run_debug = config.FLASK_DEBUG and not config.FLASK_HOST == "0.0.0.0"
     

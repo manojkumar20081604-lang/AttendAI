@@ -1,11 +1,11 @@
 """
-Scheduler Module for Smart Attendance System v2
+Scheduler Module for AttendAI
 APScheduler for automated daily tasks
 """
 
 import threading
 import time
-from datetime import datetime, date
+from datetime import date
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 import config
@@ -72,20 +72,34 @@ def stop_camera_end_day():
 
 
 def check_batch_expiry():
-    """Check if batch is expiring and send reminders."""
+    """Check if batch is expiring and send reminders.
+
+    Sends at most one reminder per milestone (5 days and 1 day before the
+    end) and catches up on milestones that were missed while the app was
+    not running.
+    """
     try:
         batch_progress = database.get_batch_progress()
         
         if not batch_progress:
             return
         
-        if batch_progress['days_remaining'] == 5:
-            logger.info("Batch expiring in 5 days - sending reminder")
-            email_sender.send_batch_ending_reminder(5)
+        days_remaining = batch_progress.get('days_remaining', 0)
+        if days_remaining < 1 or days_remaining > 5:
+            return
         
-        elif batch_progress['days_remaining'] == 1:
-            logger.info("Batch expiring tomorrow - sending reminder")
-            email_sender.send_batch_ending_reminder(1)
+        sent_raw = database.get_setting("batch_reminders_sent") or ""
+        sent = {s for s in sent_raw.split(",") if s}
+        
+        due = [m for m in (5, 1) if days_remaining <= m and str(m) not in sent]
+        if not due:
+            return
+        
+        logger.info(f"Batch expiring in {days_remaining} day(s) - sending reminder")
+        email_sender.send_batch_ending_reminder(days_remaining)
+        
+        sent.update(str(m) for m in due)
+        database.set_setting("batch_reminders_sent", ",".join(sorted(sent, key=int)))
     except Exception as e:
         logger.exception(f"Error in batch expiry check: {e}")
 
@@ -125,7 +139,9 @@ def handle_batch_expiry():
         
         batch_progress = database.get_batch_progress()
         
-        if batch_progress and batch_progress.get('is_last_day'):
+        # Close the batch only after its end date has passed so the final
+        # day's attendance is still recorded against the active batch.
+        if batch_progress and batch_progress.get('is_expired'):
             logger.warning("30-DAY BATCH EXPIRED!")
             
             engine = attendance_engine.get_engine()

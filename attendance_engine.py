@@ -14,20 +14,14 @@ import pickle
 import threading
 import time
 import hashlib
+import os
 from datetime import datetime, date
-from pathlib import Path
 import config
 import database
 import email_sender
 from logger import get_logger
 
 logger = get_logger()
-
-GPU_CONFIG = {
-    'use_yolo': False,
-    'use_gpu': False,
-    'frame_skip': 2,
-}
 
 # Image size for training and recognition (MUST be consistent)
 IMG_SIZE = (200, 200)
@@ -61,11 +55,6 @@ class AttendanceEngine:
         self.demo_timer = 0
         self._last_reset_date = date.today()
         self._tracked_faces = {}
-        self._processed_ids = set()
-        
-        self._face_cache = {}
-        self._face_cache_max = 1000
-        self._unknown_count = 0
         
         # For monitoring mode unknown person alerts
         self._unknown_face_alerts = {}  # track unknown faces and their alert times
@@ -75,6 +64,8 @@ class AttendanceEngine:
     
     def load_resources(self):
         cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+        if not os.path.exists(cascade_path):
+            cascade_path = str(config.BASE_DIR / "haarcascade_frontalface_default.xml")
         self.cascade = cv2.CascadeClassifier(cascade_path)
         logger.info(f"Haar cascade loaded: {cascade_path}")
         
@@ -106,19 +97,6 @@ class AttendanceEngine:
         logger.info(f"Resources loaded - {len(self.label_names)} people")
         return True
     
-    def _best_match(self, folder_name, person_map):
-        """Find best matching person - MUST match train.py logic."""
-        folder_lower = folder_name.lower()
-        matches = []
-        for safe_name, person_info in person_map.items():
-            if safe_name in folder_lower:
-                score = len(safe_name)
-                matches.append((score, person_info))
-        if not matches:
-            return None
-        matches.sort(key=lambda x: x[0], reverse=True)
-        return matches[0][1]
-    
     def reload_faces(self):
         """Reload face data and use label map from pickle."""
         with self.face_lock:
@@ -143,7 +121,13 @@ class AttendanceEngine:
                     }
             
             # Also build person_id_map for DB lookup
-            for person in database.get_active_people():
+            try:
+                people = database.get_active_people()
+            except Exception as e:
+                logger.error(f"Could not load people from database: {e}")
+                people = []
+            
+            for person in people:
                 pid = person.get('id')
                 name = person.get('name', '')
                 roll = person.get('roll_number', '')
@@ -164,16 +148,15 @@ class AttendanceEngine:
         self.running = True
         self.mode = mode
         self._is_headless = bool(headless)
-        self._is_demo_mode = bool(demo_mode) or self._is_headless
+        self._is_demo_mode = bool(demo_mode)
         self.demo_timer = 0
-        self._processed_ids.clear()
-        self._face_cache.clear()
         
         if not self._is_demo_mode:
-            self.camera = cv2.VideoCapture(0, cv2.CAP_DSHOW)
+            camera_index = config.ATTENDANCE_CONFIG.get("camera_index", 0)
+            self.camera = cv2.VideoCapture(camera_index, cv2.CAP_DSHOW)
             
             if not self.camera.isOpened():
-                self.camera = cv2.VideoCapture(0)
+                self.camera = cv2.VideoCapture(camera_index)
                 if not self.camera.isOpened():
                     logger.error("Camera failed - demo mode")
                     self._is_demo_mode = True
@@ -195,7 +178,6 @@ class AttendanceEngine:
     def stop_camera(self):
         self.running = False
         self.mode = "idle"
-        self._processed_ids.clear()
         
         if self.camera:
             self.camera.release()
@@ -210,20 +192,19 @@ class AttendanceEngine:
     
     def _camera_loop(self):
         while self.running:
-            if self._is_headless:
-                self._headless_loop()
-                continue
-            elif self._is_demo_mode:
+            if self._is_demo_mode:
                 self._demo_loop()
                 continue
             
             ret, frame = self.camera.read()
             if not ret:
+                time.sleep(0.05)
                 continue
             
             self.frame_count += 1
             
-            if self.frame_count % GPU_CONFIG['frame_skip'] != 0:
+            frame_skip = max(1, config.ATTENDANCE_CONFIG.get("frame_skip", 2))
+            if self.frame_count % frame_skip != 0:
                 self._show_frame(frame)
                 continue
             
@@ -252,9 +233,8 @@ class AttendanceEngine:
             minSize=(30, 30)
         )
         
-        # Debug: Print face count every 30 frames
-        if self.frame_count % 30 == 0:
-            print(f"[DEBUG] Faces detected: {len(faces)}")
+        if self.frame_count % 300 == 0:
+            logger.debug(f"Faces detected: {len(faces)}")
         
         self._tracked_faces = {}
         
@@ -262,12 +242,13 @@ class AttendanceEngine:
             x, y, w, h = sx, sy, sw, sh
             
             face_key = self._generate_face_key(x, y, w, h)
-            recently_seen = face_key in self.last_seen and \
-                           current_time - self.last_seen[face_key].get('time', 0) < 3
+            cached = self.last_seen.get(face_key, {})
+            recently_seen = current_time - cached.get('time', 0) < 3
             
             self._tracked_faces[face_key] = {
                 'x': x, 'y': y, 'w': w, 'h': h,
-                'recognized': recently_seen
+                'recognized': recently_seen,
+                'name': cached.get('name')
             }
         
         for face_key, face_data in self._tracked_faces.items():
@@ -287,7 +268,10 @@ class AttendanceEngine:
     
     def _recognize_face(self, frame, gray, x, y, w, h, face_key,
                         current_time, label_names_snapshot):
-        self.last_seen[face_key] = {'time': current_time}
+        self.last_seen[face_key] = {
+            **self.last_seen.get(face_key, {}),
+            'time': current_time
+        }
         
         face_roi = gray[y:y+h, x:x+w]
         if face_roi.size == 0:
@@ -296,22 +280,23 @@ class AttendanceEngine:
         face_resized = cv2.resize(face_roi, IMG_SIZE)
         
         if self.recognizer is None:
-            logger.info("Recognizer is None")
+            logger.debug("Recognizer not loaded - skipping recognition")
             return
         
         try:
             label, confidence = self.recognizer.predict(face_resized)
-            logger.info(f"[PREDICT] label={label}, confidence={confidence}")
         except Exception as e:
-            logger.info(f"[PREDICT ERROR] {e}")
+            logger.debug(f"Prediction error: {e}")
             return
+        
+        logger.debug(f"Prediction: label={label}, confidence={confidence}")
         
         # Skip invalid predictions:
         # - label=-1 means couldn't recognize
         # - confidence > 200 means not confident
-        # - confidence is very large (LBPH error - can be huge float or actual infinity)
+        # - confidence can be inf or huge on degenerate input
         if label < 0 or confidence > 200 or np.isinf(confidence) or confidence > 1e308:
-            logger.info(f"[SKIP] label={label}, confidence={confidence}, isinf={np.isinf(confidence)}, huge={confidence > 1e308}")
+            logger.debug(f"Skipping prediction: label={label}, confidence={confidence}")
             
             # UNKNOWN FACE DETECTED - Send alert in monitoring mode
             if self.mode == "monitoring":
@@ -322,32 +307,26 @@ class AttendanceEngine:
         # Get name from label map
         display_name = self.label_map.get(label, None)
         if not display_name:
-            logger.info(f"[NO_NAME] label={label} not in label_map")
+            logger.debug(f"Label {label} not present in label map")
             return
-        
-        logger.info(f"[RECOGNIZED] display_name={display_name}")
         
         # Parse name from "Name (roll)" format
         name = display_name.split('(')[0].strip() if '(' in display_name else display_name.strip()
         
-        # Look up person_id from database
+        # Look up person_id and roll from database map
         person_id = None
+        roll = ''
         for pid, pinfo in self.person_id_map.items():
             if pinfo['name'].lower() == name.lower():
                 person_id = pid
+                roll = pinfo.get('roll', '')
                 break
         
         self._tracked_faces[face_key]['name'] = name
-        logger.info(f"[FACE_TRACKED] face_key={face_key}, name={name}, person_id={person_id}")
+        self.last_seen[face_key]['name'] = name
+        logger.debug(f"Recognized {name} (person_id={person_id})")
         
         if self.mode == "attendance":
-            # Get roll number from person_id_map
-            roll = ''
-            for pid, pinfo in self.person_id_map.items():
-                if pinfo['name'].lower() == name.lower():
-                    roll = pinfo.get('roll', '')
-                    break
-            logger.info(f"[MARK_ATTENDANCE] name={name}, roll={roll}, confidence={max(0, 100-confidence)}")
             self._mark_attendance(name, roll, confidence=max(0, 100-confidence), person_id=person_id)
         elif self.mode == "monitoring":
             self._log_movement(name, 'student', person_id)
@@ -381,6 +360,11 @@ class AttendanceEngine:
     def _handle_unknown_face(self, frame, x, y, w, h, confidence, current_time):
         """Handle unknown/unregistered face detection in monitoring mode"""
         try:
+            # Drop stale entries so the dict does not grow forever
+            stale_before = current_time - (self._unknown_alert_cooldown * 10)
+            for key in [k for k, t in self._unknown_face_alerts.items() if t < stale_before]:
+                del self._unknown_face_alerts[key]
+            
             # Create a simple face ID based on position
             face_id = f"{x//50}_{y//50}_{w//50}_{h//50}"
             
@@ -436,20 +420,6 @@ class AttendanceEngine:
             logger.error(f"[UNKNOWN_FACE_ERROR] {e}")
     
     
-    def _headless_loop(self):
-        self._check_midnight_reset()
-        self.frame_count += 1
-        
-        if self.frame_count % 10 == 0:
-            with self.face_lock:
-                label_count = len(self.label_names)
-            logger.info(f"Headless: {self.mode} | Frames: {self.frame_count} | Registered: {label_count}")
-            
-            if self.mode == "attendance" and label_count > 0:
-                self._auto_mark()
-        
-        time.sleep(1)
-    
     def _demo_loop(self):
         frame = np.zeros((480, 640, 3), dtype=np.uint8)
         cv2.putText(frame, "DEMO MODE", (200, 180),
@@ -466,24 +436,13 @@ class AttendanceEngine:
         if cv2.waitKey(1) & 0xFF == ord('q'):
             self.stop_camera()
     
-    def _auto_mark(self):
-        marked = []
-        with self.face_lock:
-            for label_id, info in self.label_names.items():
-                name_lower = info['original_name'].lower()
-                if name_lower not in self.marked_today:
-                    if database.mark_attendance(info['original_name'], info.get('roll', '')):
-                        self.marked_today.add(name_lower)
-                        marked.append(info['original_name'])
-        return marked
-    
     def _check_midnight_reset(self):
         today = date.today()
         if today > self._last_reset_date:
             self.marked_today.clear()
             self.last_seen.clear()
             self.last_alert_time.clear()
-            self._processed_ids.clear()
+            self._unknown_face_alerts.clear()
             self._last_reset_date = today
             logger.info("Midnight reset")
     
@@ -500,7 +459,7 @@ class AttendanceEngine:
         
         try:
             if not self._is_headless and not self._is_demo_mode:
-                cv2.imshow("Smart Attendance System", frame)
+                cv2.imshow("AttendAI", frame)
         except Exception:
             pass
     
@@ -515,8 +474,7 @@ class AttendanceEngine:
             'marked': len(self.marked_today),
             'headless': self._is_headless,
             'demo_mode': self._is_demo_mode,
-            'engine': 'haar',
-            'cache_size': len(self._face_cache)
+            'engine': 'haar'
         }
 
 

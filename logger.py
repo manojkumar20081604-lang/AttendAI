@@ -1,5 +1,5 @@
 """
-Logging Module for Smart Attendance System v2
+Logging Module for AttendAI
 Provides structured logging with rotation
 """
 
@@ -47,7 +47,7 @@ def _setup_logging():
         except OSError:
             pass
         
-        logger = logging.getLogger('attendance_system')
+        logger = logging.getLogger('attendai')
         logger.setLevel(_log_level)
         logger.propagate = False
         
@@ -84,14 +84,14 @@ def _setup_logging():
 def get_logger():
     """Get the global logger instance, initializing if needed."""
     _setup_logging()
-    return logging.getLogger('attendance_system')
+    return logging.getLogger('attendai')
 
 
 def reset_logger():
     """Reset the logger - removes all handlers. Useful for testing."""
     global _logged_setup
     _logged_setup = False
-    logger = logging.getLogger('attendance_system')
+    logger = logging.getLogger('attendai')
     for handler in logger.handlers[:]:
         try:
             handler.close()

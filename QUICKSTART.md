@@ -1,10 +1,13 @@
-# Smart Attendance System
+# AttendAI
 
 ## Installation
 
 ```bash
-pip install opencv-python numpy Pillow pandas flask
+pip install -r requirements.txt
 ```
+
+Copy `.env.example` to `.env` and fill in your email credentials, then make
+sure `haarcascade_frontalface_default.xml` is present in the project root.
 
 ## Quick Start
 
@@ -15,8 +18,12 @@ python register_faces.py
 # 2. Train model
 python train.py
 
-# 3. Start attendance
+# 3. Start attendance (CLI) or monitoring
 python main.py
+python run_monitoring.py
+
+# 4. Or start the web dashboard
+python app.py
 ```
 
 ## Features
@@ -25,4 +32,5 @@ python main.py
 - Email Alerts to Advisor & HOD
 - Daily Reports
 - SQLite Database
-- Web Dashboard (Optional)
+- Web Dashboard with login
+- Electron desktop wrapper

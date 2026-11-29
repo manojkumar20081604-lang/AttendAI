@@ -1,11 +1,10 @@
 """
-Face Registration Module for Smart Attendance System v2
+Face Registration Module for AttendAI
 Register new people with webcam
 """
 
 import cv2
 import shutil
-from pathlib import Path
 import config
 import database
 import attendance_engine
@@ -69,13 +68,21 @@ def register_person_webcam():
         
         logger.info(f"Added to database (ID: {person_id})")
         
-        camera = cv2.VideoCapture(config.ATTENDANCE_CONFIG.get("camera_index", 0))
+        camera_index = config.ATTENDANCE_CONFIG.get("camera_index", 0)
+        camera = cv2.VideoCapture(camera_index, cv2.CAP_DSHOW)
+        if not camera.isOpened():
+            camera.release()
+            camera = cv2.VideoCapture(camera_index)
         if not camera.isOpened():
             logger.error("Cannot access camera")
             database.remove_person(name)
             return False
         
         cascade = cv2.CascadeClassifier(str(config.HAAR_CASCADE_PATH))
+        if cascade.empty():
+            cascade = cv2.CascadeClassifier(
+                cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+            )
         if cascade.empty():
             logger.error("Cannot load face detector")
             camera.release()
@@ -188,25 +195,39 @@ def list_people():
 
 
 def remove_person(name):
-    """Remove a person from the system."""
+    """Remove a person from the database and delete their dataset folder."""
+    person = database.get_person_by_name(name)
+    if not person:
+        logger.error(f"Person not found: {name}")
+        return False
+    
+    removed = database.remove_person(name)
+    
+    safe_name = "".join(c if c.isalnum() else "_" for c in person['name']).lower().strip("_")
+    prefix = f"{safe_name}_"
+    for folder in config.DATASET_DIR.iterdir():
+        if folder.is_dir() and folder.name.lower().startswith(prefix):
+            shutil.rmtree(folder, ignore_errors=True)
+            logger.info(f"Deleted dataset folder: {folder.name}")
+    
     try:
-        engine = attendance_engine.get_engine()
-        engine.remove_person_safe(name)
-    except Exception:
-        database.remove_person(name)
-        folder_name = _generate_folder_name(name, "", "student")
-        for folder in config.DATASET_DIR.iterdir():
-            if folder.is_dir() and folder.name.startswith(folder_name.split("_")[0]):
-                shutil.rmtree(folder, ignore_errors=True)
-                break
+        attendance_engine.get_engine().reload_faces()
+    except Exception as e:
+        logger.debug(f"Could not reload engine: {e}")
     
     logger.info(f"Removed: {name}")
+    return removed
 
 
 if __name__ == "__main__":
     logger.info("Starting registration tool")
+    try:
+        database.init_database()
+    except Exception as e:
+        logger.critical(f"Failed to initialize database: {e}")
+        raise SystemExit(1)
     print("\n" + "="*50)
-    print("   SMART ATTENDANCE - REGISTRATION TOOL")
+    print("   ATTENDAI - REGISTRATION TOOL")
     print("="*50)
     print("\n1. Register new person (webcam)")
     print("2. List registered people")

@@ -1,4 +1,4 @@
-# Smart Attendance System v2 - Development Dockerfile
+# AttendAI - Development Dockerfile
 # Includes development tools and debugging support
 
 FROM python:3.10
@@ -30,7 +30,7 @@ RUN pip install --upgrade pip && \
 COPY . .
 
 # Create directories
-RUN mkdir -p dataset trainer reports logs captured_alerts attendance_logs unknown_faces
+RUN mkdir -p dataset trainer reports logs captured_alerts attendance_logs known_faces
 
 # Set environment
 ENV PYTHONDONTWRITEBYTECODE=1

@@ -1,4 +1,4 @@
-# Smart Attendance System v2 - Dockerfile
+# AttendAI - Dockerfile
 # Multi-stage build for production deployment
 
 FROM python:3.10-slim as builder
@@ -38,7 +38,7 @@ ENV PATH=/root/.local/bin:$PATH
 COPY . .
 
 # Create necessary directories
-RUN mkdir -p dataset trainer reports logs captured_alerts attendance_logs unknown_faces
+RUN mkdir -p dataset trainer reports logs captured_alerts attendance_logs known_faces
 
 # Set environment variables
 ENV PYTHONDONTWRITEBYTECODE=1

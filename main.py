@@ -1,10 +1,9 @@
 """
-Main Entry Point for Smart Attendance System v2
+Main Entry Point for AttendAI
 """
 
 import sys
 from datetime import datetime, date
-import config
 import database
 import attendance_engine
 import scheduler
@@ -42,7 +41,7 @@ def show_menu():
         batch = None
     
     print("\n" + "="*60)
-    print("   SMART ATTENDANCE SYSTEM v2")
+    print("   ATTENDAI")
     print("="*60)
     
     if batch:
@@ -129,7 +128,7 @@ def view_alerts():
 
 def main():
     """Main application."""
-    logger.info("Starting Smart Attendance System v2")
+    logger.info("Starting AttendAI")
     
     try:
         database.init_database()
@@ -184,7 +183,9 @@ def main():
                 register_person_webcam()
             elif choice == '5':
                 from train import train_model
-                train_model()
+                if train_model() and engine:
+                    engine.load_resources()
+                    logger.info("Engine reloaded with new model")
             elif choice == '6':
                 try:
                     pdf_path = pdf_generator.generate_daily_report()

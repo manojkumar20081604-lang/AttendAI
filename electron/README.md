@@ -1,4 +1,4 @@
-# Smart Attendance System - Desktop App
+# AttendAI - Desktop App
 
 ## Quick Start
 
@@ -49,6 +49,13 @@ taskkill /PID <process_id> /F
 Make sure you have all Python dependencies:
 ```bash
 pip install -r requirements.txt
+```
+
+On Windows the launcher uses `py` (falls back to `python3`). If your Python
+is installed elsewhere, set it explicitly before starting:
+```powershell
+$env:PYTHON_PATH = "C:\Path\To\python.exe"
+npm start
 ```
 
 ### Build fails

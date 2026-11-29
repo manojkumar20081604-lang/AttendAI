@@ -1,5 +1,5 @@
 """
-Email Sender Module for Smart Attendance System v2
+Email Sender Module for AttendAI
 All email sending functions with threading support
 """
 
@@ -86,6 +86,10 @@ def get_email_config():
     if hod and _is_valid_email(hod):
         email_config["hod_email"] = hod
     
+    enabled = database.get_setting("email_enabled")
+    if enabled is not None:
+        email_config["enabled"] = enabled == "1"
+    
     return email_config
 
 
@@ -121,8 +125,8 @@ def create_email_message(subject, recipients, html_body, attachments=None):
     msg = MIMEMultipart()
     msg['From'] = sender
     msg['To'] = ", ".join(recipients)
-    msg['Subject'] = _escape_html(subject)
-    msg['Date'] = datetime.now().strftime('%a, %d %b %Y %H:%M:%S %z')
+    msg['Subject'] = subject
+    msg['Date'] = datetime.now().astimezone().strftime('%a, %d %b %Y %H:%M:%S %z')
     msg.attach(MIMEText(html_body, 'html'))
     
     if attachments:
@@ -167,12 +171,12 @@ def send_email(msg, retry_count=None, timeout=None):
     last_error = None
     for attempt in range(retry_count):
         try:
-            socket.setdefaulttimeout(timeout)
             import ssl
-            context = ssl.create_default_context() if hasattr(ssl, 'create_default_context') else None
+            context = ssl.create_default_context()
             with smtplib.SMTP(
                 email_config.get("smtp_server", "smtp.gmail.com"),
-                email_config.get("smtp_port", 587)
+                email_config.get("smtp_port", 587),
+                timeout=timeout
             ) as server:
                 server.ehlo()
                 if context:
@@ -237,7 +241,7 @@ def send_unknown_alert(image_path, pdf_path=None):
             </div>
         </div>
         <div style="background: #333; color: #aaa; padding: 15px; text-align: center; font-size: 12px;">
-            Smart Attendance System - Automated Alert
+            AttendAI - Automated Alert
         </div>
     </body>
     </html>
@@ -307,7 +311,7 @@ def send_daily_report(csv_path=None, pdf_path=None):
             </table>
         </div>
         <div style="background: #333; color: #aaa; padding: 15px; text-align: center; font-size: 12px;">
-            Smart Attendance System - Automated Report
+            AttendAI - Automated Report
         </div>
     </body>
     </html>
@@ -374,7 +378,7 @@ def send_monthly_report(pdf_path):
             <p><strong>Note:</strong> Students with attendance below 75% are highlighted in red.</p>
         </div>
         <div style="background: #333; color: #aaa; padding: 15px; text-align: center; font-size: 12px;">
-            Smart Attendance System - Monthly Report
+            AttendAI - Monthly Report
         </div>
     </body>
     </html>
@@ -414,7 +418,7 @@ def send_renewal_reminder():
             <p>The current 30-day registration batch is ending today ({today.strftime('%d %B %Y')}).</p>
             <p><strong>Action Required:</strong></p>
             <ol>
-                <li>Log in to the Smart Attendance System dashboard</li>
+                <li>Log in to the AttendAI dashboard</li>
                 <li>Register new students for the next 30-day cycle</li>
                 <li>Remove any students who have left</li>
             </ol>
@@ -422,7 +426,7 @@ def send_renewal_reminder():
             <p>Dashboard URL: http://localhost:{config.FLASK_PORT}</p>
         </div>
         <div style="background: #333; color: #aaa; padding: 15px; text-align: center; font-size: 12px;">
-            Smart Attendance System - Automated Reminder
+            AttendAI - Automated Reminder
         </div>
     </body>
     </html>
@@ -454,7 +458,7 @@ def send_batch_ending_reminder(days_remaining=5):
             <h2 style="margin: 0; color: #333;">Reminder: Registration Period Ending</h2>
         </div>
         <div style="background: #f9f9fa; padding: 20px;">
-            <p>The current attendance batch will end in <strong>{days_remaining} days</strong>.</p>
+            <p>The {class_name} attendance batch will end in <strong>{days_remaining} days</strong>.</p>
             <p>Please ensure all students are registered before the batch ends.</p>
             <p>Dashboard: http://localhost:{config.FLASK_PORT}</p>
         </div>
@@ -521,7 +525,8 @@ def send_low_attendance_alert(students):
         </div>
         <div style="background: #f9f9f9; padding: 20px;">
             <div style="background: white; padding: 15px; border-radius: 5px; margin-bottom: 20px; border-left: 4px solid #d32f2f;">
-                <p style="margin: 0;"><strong>Report Period:</strong> Last {days} days</p>
+                <p style="margin: 0;"><strong>Class:</strong> {class_name}</p>
+                <p style="margin: 5px 0 0;"><strong>Report Period:</strong> Last {days} days</p>
                 <p style="margin: 5px 0 0;"><strong>Threshold:</strong> Below {threshold}%</p>
                 <p style="margin: 5px 0 0;"><strong>Students Affected:</strong> {len(students)}</p>
                 <p style="margin: 5px 0 0;"><strong>Report Date:</strong> {today.strftime('%d %B %Y')}</p>
@@ -557,7 +562,7 @@ def send_low_attendance_alert(students):
             </p>
         </div>
         <div style="background: #333; color: #aaa; padding: 15px; text-align: center; font-size: 12px;">
-            Smart Attendance System - Automated Alert
+            AttendAI - Automated Alert
         </div>
     </body>
     </html>
@@ -581,10 +586,10 @@ def test_email():
         return False
     
     msg = MIMEMultipart()
-    msg['Subject'] = "Smart Attendance System - Test Email"
+    msg['Subject'] = "AttendAI - Test Email"
     msg['From'] = sender
     msg['To'] = sender
-    msg.attach(MIMEText("This is a test email from Smart Attendance System v2.", "plain"))
+    msg.attach(MIMEText("This is a test email from AttendAI.", "plain"))
     
     return send_email(msg)
 

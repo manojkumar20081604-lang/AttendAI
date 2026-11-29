@@ -22,19 +22,27 @@ process.on('unhandledRejection', (reason, promise) => {
 let mainWindow;
 let flaskProcess = null;
 let flaskReady = false;
-const FLASK_PORT = 5000;
+const FLASK_PORT = parseInt(process.env.FLASK_PORT || '5000', 10);
 const FLASK_URL = `http://127.0.0.1:${FLASK_PORT}`;
 
-// Get the app root directory (where main.py is)
+// Get the app root directory (where app.py is)
 const APP_ROOT = path.join(__dirname, '..');
-const PYTHON_PATH = "C:\\Users\\thiru\\AppData\\Local\\Programs\\Python\\Python311\\python.exe";
-const PYTHON_CMD = process.platform === 'win32' ? PYTHON_PATH : 'python3';
+
+function resolvePython() {
+  if (process.env.PYTHON_PATH) {
+    return process.env.PYTHON_PATH;
+  }
+  if (process.platform === 'win32') {
+    return 'py';
+  }
+  return 'python3';
+}
 
 function startFlaskServer() {
   return new Promise((resolve, reject) => {
     log.info('Starting Flask server...');
     
-    flaskProcess = spawn(PYTHON_CMD, ['app.py'], {
+    flaskProcess = spawn(resolvePython(), ['app.py'], {
       cwd: APP_ROOT,
       shell: true,
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -42,14 +50,7 @@ function startFlaskServer() {
     });
 
     flaskProcess.stdout.on('data', (data) => {
-      const output = data.toString();
-      log.info('Flask:', output);
-      
-      // Check if Flask is ready
-      if (output.includes('Running on') || output.includes('127.0.0.1') || output.includes('localhost')) {
-        flaskReady = true;
-        resolve();
-      }
+      log.info('Flask:', data.toString());
     });
 
     flaskProcess.stderr.on('data', (data) => {
@@ -69,14 +70,27 @@ function startFlaskServer() {
       }
     });
 
-    // Timeout - if Flask doesn't start in 30 seconds
-    setTimeout(() => {
-      if (!flaskReady) {
-        log.warn('Flask startup timeout, proceeding anyway...');
-        resolve(); // Proceed anyway - Flask might still be starting
-      }
-    }, 30000);
+    resolve();
   });
+}
+
+async function waitForFlask(timeoutMs = 30000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const response = await fetch(`${FLASK_URL}/api/v1/health`);
+      if (response.ok) {
+        flaskReady = true;
+        log.info('Flask health check passed');
+        return true;
+      }
+    } catch (error) {
+      // Server not up yet - retry
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  log.warn('Flask health check timed out');
+  return false;
 }
 
 function stopFlaskServer() {
@@ -124,6 +138,7 @@ async function createWindow() {
   try {
     // Start Flask
     await startFlaskServer();
+    await waitForFlask();
     
     // Load the app
     log.info(`Loading Flask app from ${FLASK_URL}`);
@@ -211,12 +226,7 @@ ipcMain.on('restart-flask', async () => {
   }
 });
 
-// Open face detection page
-ipcMain.on('open-face-detection', () => {
-  if (mainWindow) {
-    const faceDetectionPath = path.join(__dirname, 'face-detection.html');
-    mainWindow.loadFile(faceDetectionPath);
-  }
-});
+// App version for the renderer
+ipcMain.handle('app-version', () => app.getVersion());
 
 log.info('App initialized');

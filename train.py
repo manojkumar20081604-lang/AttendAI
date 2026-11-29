@@ -1,12 +1,11 @@
 """
-Training Module for Smart Attendance System v2
+Training Module for AttendAI
 Train LBPH Face Recognizer with proper label mapping
 """
 
 import cv2
 import numpy as np
 import pickle
-from pathlib import Path
 import config
 import database
 from logger import get_logger
@@ -43,7 +42,7 @@ def _extract_roll_from_folder(folder_name):
     return ""
 
 
-def _load_image(image_path, target_size, cascade=None):
+def _load_image(image_path, target_size):
     """Load and preprocess image. Dataset images are ALREADY extracted faces."""
     try:
         img = cv2.imread(str(image_path), cv2.IMREAD_GRAYSCALE)
@@ -64,9 +63,6 @@ def _load_image(image_path, target_size, cascade=None):
 def train_model():
     """Train the face recognition model."""
     logger.info("Starting model training")
-    
-    # Load cascade for face detection during training
-    cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
     
     faces = []
     labels = []
@@ -137,7 +133,7 @@ def train_model():
         
         valid_count = 0
         for image_file in image_files:
-            img = _load_image(image_file, target_size, cascade)
+            img = _load_image(image_file, target_size)
             if img is None:
                 skipped_images += 1
                 logger.debug(f"Skipped invalid image: {image_file.name}")
@@ -213,5 +209,6 @@ def load_label_map():
 
 
 if __name__ == "__main__":
+    database.init_database()
     success = train_model()
     exit(0 if success else 1)

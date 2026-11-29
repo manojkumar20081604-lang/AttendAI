@@ -172,7 +172,7 @@ python -c "import database; database.init_database()"
 Create `/etc/systemd/system/attendance.service`:
 ```ini
 [Unit]
-Description=Smart Attendance System
+Description=AttendAI
 After=network.target
 
 [Service]

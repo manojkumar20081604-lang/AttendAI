@@ -1,4 +1,4 @@
-# Contributing to Smart Attendance System
+# Contributing to AttendAI
 
 Thank you for your interest in contributing!
 

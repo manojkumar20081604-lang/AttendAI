@@ -3,7 +3,6 @@ Unit Tests for Configuration Module
 """
 
 import pytest
-import os
 import sys
 from pathlib import Path
 

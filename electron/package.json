@@ -1,14 +1,14 @@
 {
-  "name": "smart-attendance-desktop",
+  "name": "attend-ai-desktop",
   "version": "1.0.0",
-  "description": "Smart Attendance System - Desktop Application",
+  "description": "AttendAI - Desktop Application",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "build": "electron-builder --win portable",
     "build-installer": "electron-builder --win nsis"
   },
-  "author": "Smart Attendance",
+  "author": "AttendAI",
   "license": "MIT",
   "devDependencies": {
     "electron": "^41.1.1",
@@ -19,7 +19,7 @@
   },
   "build": {
     "appId": "com.smartattendance.desktop",
-    "productName": "Smart Attendance System",
+    "productName": "AttendAI",
     "directories": {
       "output": "dist"
     },
@@ -49,9 +49,6 @@
     "files": [
       "main.js",
       "preload.js",
-      "index.html",
-      "**/*.html",
-      "**/*.css",
       "**/*.js",
       "**/node_modules/**"
     ],

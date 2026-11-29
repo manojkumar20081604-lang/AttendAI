@@ -1,6 +1,6 @@
 # Desktop Application Build Guide
 
-This guide explains how to build the Smart Attendance System as a standalone Windows executable (.exe).
+This guide explains how to build the AttendAI as a standalone Windows executable (.exe).
 
 ## Prerequisites
 
@@ -103,7 +103,7 @@ The executable may be flagged by some antivirus software. This is normal for Ele
 2. Make sure Python 3.10+ is installed on the target machine
 3. Install dependencies: `pip install -r requirements.txt`
 4. Run the Flask backend: `python app.py`
-5. Run the desktop app: `Smart Attendance System.exe`
+5. Run the desktop app: `AttendAI.exe`
 
 ## Architecture
 

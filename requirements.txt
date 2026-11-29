@@ -1,8 +1,9 @@
-# Smart Attendance System v2 - Requirements
+# AttendAI - Requirements
 # Install: pip install -r requirements.txt
 
 # Core Computer Vision
-opencv-python>=4.8.0
+# NOTE: use only opencv-contrib-python - it bundles the main modules plus
+# cv2.face (LBPH). Installing opencv-python alongside it causes conflicts.
 opencv-contrib-python>=4.8.0
 numpy>=1.24.0
 
@@ -22,9 +23,6 @@ flask-cors>=4.0.0
 
 # Environment Variables
 python-dotenv>=1.0.0
-
-# Data
-pandas>=2.0.0
 
 # Standard Library (built-in):
 # - sqlite3, smtplib, email, datetime, pathlib, threading

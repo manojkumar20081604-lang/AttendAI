@@ -1,71 +1,60 @@
-#!/usr/bin/env python3
 """
-Non-interactive wrapper to run monitoring mode continuously
-Perfect for Science Expo deployment - just run and it works!
+Run continuous monitoring mode without the interactive menu.
+
+Detects faces, marks attendance for recognized people and sends an email
+alert with a captured photo whenever an unknown person is detected.
+
+Usage:
+    python run_monitoring.py
+    python run_monitoring.py --headless   # no preview window
+    python run_monitoring.py --demo       # no camera (UI/demo only)
 """
 
-import sys
+import argparse
 import time
-import threading
+
+import config
+import database
+from attendance_engine import get_engine
+from logger import get_logger
+
+logger = get_logger()
+
 
 def main():
+    parser = argparse.ArgumentParser(description="Run attendance monitoring continuously")
+    parser.add_argument("--headless", action="store_true", help="run without the camera preview window")
+    parser.add_argument("--demo", action="store_true", help="run in demo mode (no camera)")
+    args = parser.parse_args()
+
     print("=" * 70)
-    print("  SMART ATTENDANCE SYSTEM - MONITORING MODE")
+    print("  ATTENDAI - MONITORING MODE")
     print("=" * 70)
-    print("\nStarting continuous face recognition and monitoring...")
-    print("  - Real-time face recognition")
-    print("  - Automatic attendance marking")
-    print("  - Unknown person detection")
-    print("  - Email alerts to Class Advisor & HOD")
-    print("  - Photo evidence collection")
-    print("\nPress CTRL+C to stop\n")
-    
-    time.sleep(1)
-    
-    # Import and run monitoring directly (bypass interactive input)
+
+    database.init_database()
+    if not database.get_active_batch():
+        database.create_batch()
+
+    if not config.EMAIL_CONFIG.get("enabled", False):
+        print("[WARNING] Email alerts are disabled. Set EMAIL_ENABLED=true in .env")
+
+    engine = get_engine()
+    if engine.recognizer is None:
+        print("[WARNING] No trained model found. Register people and run train.py first.")
+
+    engine.start_camera(mode="monitoring", demo_mode=args.demo, headless=args.headless)
+
+    print("\nMonitoring started. Press CTRL+C to stop.\n")
     try:
-        from monitoring_with_alerts import MonitoringEngine
-        import config
-        
-        # Verify email is enabled
-        if not config.EMAIL_CONFIG.get("enabled", False):
-            print("[WARNING] Email alerts are DISABLED")
-            print("Continuing without email notifications...")
-        
-        # Initialize and start monitoring
-        engine = MonitoringEngine()
-        if not engine.load_resources():
-            print("[ERROR] Failed to load resources")
-            return False
-        
-        print("[OK] Monitoring engine ready\n")
-        
-        # Start continuous monitoring (None = continuous)
-        engine.start_monitoring(duration=None)
-        
-        # Keep the script alive by waiting for signals
-        print("\n[OK] Monitoring is running in background")
-        print("Press CTRL+C to stop the monitoring system\n")
-        
-        # Keep main thread alive
-        while True:
+        while engine.running:
             time.sleep(1)
-        
-        return True
-        
     except KeyboardInterrupt:
-        print("\n\n[OK] Monitoring stopped")
-        return True
-    except Exception as e:
-        print(f"\n[ERROR] {e}")
-        import traceback
-        traceback.print_exc()
-        return False
+        print("\nStopping monitoring...")
+    finally:
+        engine.stop_camera()
+
+    return 0
+
 
 if __name__ == "__main__":
-    try:
-        success = main()
-        sys.exit(0 if success else 1)
-    except Exception as e:
-        print(f"[ERROR] {e}")
-        sys.exit(1)
+    raise SystemExit(main())

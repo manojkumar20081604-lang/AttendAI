@@ -7,6 +7,20 @@
 http://localhost:5000/api
 ```
 
+### Authentication
+
+All endpoints except `/api/v1/health` and `/api/v1/auth/*` require a logged-in
+dashboard session. Authenticate first:
+
+```bash
+curl -c cookies.txt -X POST http://localhost:5000/api/v1/auth/login \
+     -H "Content-Type: application/json" \
+     -d '{"username": "admin", "password": "admin123"}'
+```
+
+Then send the session cookie with subsequent requests (`-b cookies.txt`).
+Unauthenticated requests return `401` with code `AUTH_REQUIRED`.
+
 ### Health Check
 
 #### GET /api/v1/health
@@ -60,7 +74,7 @@ Get attendance statistics.
 }
 ```
 
-#### GET /api/v1/attendance/export
+#### GET /api/v1/reports/export
 Export attendance records to CSV.
 
 **Query Parameters:**
@@ -196,7 +210,13 @@ Update settings.
 ```python
 import requests
 
-response = requests.post(
+session = requests.Session()
+session.post(
+    'http://localhost:5000/api/v1/auth/login',
+    json={"username": "admin", "password": "admin123"}
+)
+
+response = session.post(
     'http://localhost:5000/api/v1/camera/start',
     json={"mode": "attendance"}
 )
@@ -207,14 +227,20 @@ print(response.json())
 ```python
 import requests
 
-response = requests.get('http://localhost:5000/api/v1/attendance/today')
-data = response.json()
+session = requests.Session()
+session.post(
+    'http://localhost:5000/api/v1/auth/login',
+    json={"username": "admin", "password": "admin123"}
+)
+
+data = session.get('http://localhost:5000/api/v1/attendance/today').json()
 print(f"Present today: {len(data['data'])}")
 ```
 
 ### Export Report
 ```bash
-curl -O http://localhost:5000/api/v1/attendance/export?start=2026-04-01&end=2026-04-05
+curl -b cookies.txt -O \
+  "http://localhost:5000/api/v1/reports/export?start=2026-04-01&end=2026-04-05"
 ```
 
 ---

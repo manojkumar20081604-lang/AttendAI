@@ -159,11 +159,10 @@ for folder in os.listdir('dataset'):
 
 3. **Re-register Person:**
 ```bash
-# Delete person
-python delete_person.py
-
-# Re-register
+# Remove the person (option 3 in the registration tool)
 python register_faces.py
+
+# Then register again (option 1)
 ```
 
 ---

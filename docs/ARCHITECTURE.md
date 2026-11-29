@@ -2,11 +2,11 @@
 
 ## Overview
 
-The Smart Attendance System uses a modular architecture with Python, SQLite, and OpenCV for face recognition.
+The AttendAI uses a modular architecture with Python, SQLite, and OpenCV for face recognition.
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│                      Smart Attendance System                      │
+│                      AttendAI                      │
 ├─────────────────────────────────────────────────────────────────┤
 │  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐        │
 │  │   CLI    │  │   Web    │  │ Scheduler│  │   API    │        │
