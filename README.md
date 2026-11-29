@@ -51,9 +51,7 @@ Default accounts: `admin` / `admin123` (change it from the dashboard) and
 - **Electron Desktop App**: Native window wrapping the dashboard
 - **Docker Support**: Containerized deployment
 
-## ✨ NEW: Monitoring Mode with Email Alerts (Science Expo Ready)
-
-**Perfect for Science Expo deployment!**
+## Monitoring Mode with Email Alerts
 
 - ✅ Continuous monitoring without manual interaction
 - ✅ Automatic email alerts when unknown persons detected
@@ -61,8 +59,7 @@ Default accounts: `admin` / `admin123` (change it from the dashboard) and
 - ✅ Sent to BOTH Class Advisor and HOD simultaneously
 - ✅ Complete logging to database
 - ✅ Works on any Windows PC with Python
-- ✅ Ready for immediate deployment
-- ✅ No configuration needed (pre-configured with email credentials)
+- ✅ Email credentials configured via `.env` (never hardcoded)
 
 ## IMPORTANT: Constraints Met
 
@@ -96,7 +93,6 @@ AttendAI/
 ├── electron/              # Electron desktop wrapper
 ├── tests/                 # Pytest suite
 ├── docs/                  # Architecture, API, deployment docs
-├── Science_Expo_Presentation/  # Presentation materials
 │
 ├── dataset/               # Captured face images
 ├── trainer/               # Trained model + label map
