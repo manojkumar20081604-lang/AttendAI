@@ -128,6 +128,9 @@
         
         async function startCamera() {
             try {
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    throw new Error('Camera API unavailable - open this page via http://localhost:5000 (browsers only allow cameras on localhost or HTTPS, not on IP addresses)');
+                }
                 stream = await navigator.mediaDevices.getUserMedia({ 
                     video: { width: 320, height: 240 }, 
                     audio: false 
@@ -138,7 +141,15 @@
                 document.getElementById('clearBtn').disabled = false;
                 showMessage('Camera started! Capture at least 10 photos.', 'info');
             } catch (err) {
-                showMessage('Camera error: ' + err.message, 'error');
+                let msg = err.message;
+                if (err.name === 'NotAllowedError') {
+                    msg = 'Camera permission denied - click the camera icon in the address bar and allow access, then retry';
+                } else if (err.name === 'NotFoundError') {
+                    msg = 'No camera found - check that your webcam is connected';
+                } else if (err.name === 'NotReadableError') {
+                    msg = 'Camera is in use by another application - close it and retry';
+                }
+                showMessage('Camera error: ' + msg, 'error');
             }
         }
         
