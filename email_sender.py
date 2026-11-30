@@ -206,6 +206,9 @@ def send_email(msg, retry_count=None, timeout=None):
 @send_email_async
 def send_unknown_alert(image_path, pdf_path=None):
     """Send instant alert email when unknown person detected."""
+    if not get_email_config().get("enabled", False):
+        logger.info("Email alerts disabled - skipping security alert email")
+        return
     recipients = get_recipients()
     if not recipients:
         logger.warning("No email recipients configured")

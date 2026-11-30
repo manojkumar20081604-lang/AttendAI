@@ -49,6 +49,7 @@ class AttendanceEngine:
         self.face_lock = threading.Lock()
         self.alert_lock = threading.Lock()
         self.movement_lock = threading.Lock()
+        self._camera_thread = None
         
         self._is_demo_mode = False
         self._is_headless = False
@@ -151,6 +152,12 @@ class AttendanceEngine:
         self._is_demo_mode = bool(demo_mode)
         self.demo_timer = 0
         
+        # If a previous loop thread is still exiting, wait for it so it
+        # can release the camera before we try to open it again.
+        prev_thread = self._camera_thread
+        if prev_thread and prev_thread.is_alive():
+            prev_thread.join(timeout=3)
+        
         if not self._is_demo_mode:
             camera_index = config.ATTENDANCE_CONFIG.get("camera_index", 0)
             self.camera = cv2.VideoCapture(camera_index, cv2.CAP_DSHOW)
@@ -173,47 +180,71 @@ class AttendanceEngine:
         logger.info(f"Attendance mode: {self.mode}")
         
         thread = threading.Thread(target=self._camera_loop, daemon=True)
+        self._camera_thread = thread
         thread.start()
     
     def stop_camera(self):
         self.running = False
         self.mode = "idle"
         
-        if self.camera:
-            self.camera.release()
-            self.camera = None
+        thread = self._camera_thread
+        if thread and thread.is_alive() and thread is not threading.current_thread():
+            thread.join(timeout=5)
         
-        try:
-            cv2.destroyAllWindows()
-        except Exception:
-            pass
+        # The loop thread releases the camera when it exits. Only release
+        # here if no loop thread is running (never started / already dead) -
+        # releasing while it is mid-read crashes the process.
+        if thread is None or not thread.is_alive():
+            if self.camera:
+                try:
+                    self.camera.release()
+                except Exception:
+                    pass
+                self.camera = None
+            try:
+                cv2.destroyAllWindows()
+            except Exception:
+                pass
         
         logger.info("Camera stopped")
     
     def _camera_loop(self):
-        while self.running:
-            if self._is_demo_mode:
-                self._demo_loop()
-                continue
-            
-            ret, frame = self.camera.read()
-            if not ret:
-                time.sleep(0.05)
-                continue
-            
-            self.frame_count += 1
-            
-            frame_skip = max(1, config.ATTENDANCE_CONFIG.get("frame_skip", 2))
-            if self.frame_count % frame_skip != 0:
+        camera = self.camera
+        try:
+            while self.running and self._camera_thread is threading.current_thread():
+                if self._is_demo_mode:
+                    self._demo_loop()
+                    continue
+                
+                if camera is None:
+                    break
+                
+                ret, frame = camera.read()
+                if not ret:
+                    time.sleep(0.05)
+                    continue
+                
+                self.frame_count += 1
+                
+                frame_skip = max(1, config.ATTENDANCE_CONFIG.get("frame_skip", 2))
+                if self.frame_count % frame_skip != 0:
+                    self._show_frame(frame)
+                    continue
+                
+                self._process_frame(frame)
                 self._show_frame(frame)
-                continue
-            
-            self._process_frame(frame)
-            self._show_frame(frame)
-            
-            if cv2.waitKey(1) & 0xFF == ord('q'):
-                self.stop_camera()
-                break
+                
+                if cv2.waitKey(1) & 0xFF == ord('q'):
+                    self.stop_camera()
+                    break
+        finally:
+            if camera is not None:
+                try:
+                    camera.release()
+                except Exception:
+                    pass
+            if self.camera is camera:
+                self.camera = None
     
     def _process_frame(self, frame):
         if self.cascade is None:
@@ -345,6 +376,10 @@ class AttendanceEngine:
         if database.mark_attendance(name, roll, confidence=confidence, person_id=person_id):
             self.marked_today.add(name_lower)
             logger.info(f"Attendance: {name}")
+        elif person_id is not None:
+            # Already marked in the DB today (e.g. by a previous engine
+            # session) - remember it so we do not re-query every frame.
+            self.marked_today.add(name_lower)
     
     def _log_movement(self, name, role, person_id=None):
         with self.movement_lock:

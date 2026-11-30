@@ -13,6 +13,8 @@ from datetime import date, datetime, timedelta
 from functools import wraps
 from threading import Lock
 from PIL import Image
+import cv2
+import numpy as np
 
 import config
 import database
@@ -593,13 +595,28 @@ def api_register_upload():
         
         images = request.files.getlist("images")
         saved_count = 0
+        face_cascade = cv2.CascadeClassifier(
+            cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+        )
         
         for i, img_file in enumerate(images[:50]):
             if img_file and img_file.filename:
                 try:
                     img_bytes = img_file.read()
                     img = Image.open(io.BytesIO(img_bytes)).convert('L')
-                    img = img.resize((200, 200))
+                    img_np = np.array(img)
+                    
+                    # Extract the largest face so training images match
+                    # the face crops the recognition engine predicts on
+                    faces = face_cascade.detectMultiScale(
+                        img_np, 1.3, 5, minSize=(40, 40)
+                    )
+                    if len(faces) == 0:
+                        logger.info(f"No face found in image {i}, skipping")
+                        continue
+                    fx, fy, fw, fh = max(faces, key=lambda f: f[2] * f[3])
+                    crop = img_np[fy:fy + fh, fx:fx + fw]
+                    img = Image.fromarray(crop).resize((200, 200))
                     
                     filename = f"{safe_name}_{roll}_{i}.jpg"
                     filepath = person_dir / filename
@@ -612,7 +629,10 @@ def api_register_upload():
         if saved_count < 5:
             database.remove_person(name)
             shutil.rmtree(person_dir, ignore_errors=True)
-            return jsonify({"success": False, "error": f"Need at least 5 images, got {saved_count}"})
+            return jsonify({
+                "success": False,
+                "error": f"Need at least 5 photos with a detectable face, got {saved_count}"
+            })
         
         import train
         training_success = train.train_model()

@@ -60,6 +60,22 @@ def _load_image(image_path, target_size):
         return None
 
 
+def _augment(img):
+    """Generate lighting/shift variants so the model tolerates real-world
+    changes between registration and live recognition."""
+    h, w = img.shape
+    variants = [img]
+    variants.append(cv2.convertScaleAbs(img, alpha=1.0, beta=25))
+    variants.append(cv2.convertScaleAbs(img, alpha=1.0, beta=-25))
+    variants.append(cv2.convertScaleAbs(img, alpha=1.25, beta=0))
+    variants.append(cv2.convertScaleAbs(img, alpha=0.75, beta=0))
+    for dx, dy in ((4, 3), (-4, -3)):
+        M = np.float32([[1, 0, dx], [0, 1, dy]])
+        variants.append(cv2.warpAffine(img, M, (w, h),
+                                       borderMode=cv2.BORDER_REPLICATE))
+    return variants
+
+
 def train_model():
     """Train the face recognition model."""
     logger.info("Starting model training")
@@ -139,8 +155,9 @@ def train_model():
                 logger.debug(f"Skipped invalid image: {image_file.name}")
                 continue
             
-            faces.append(img)
-            labels.append(label_id)
+            for aug_img in _augment(img):
+                faces.append(aug_img)
+                labels.append(label_id)
             valid_count += 1
         
         if valid_count > 0:
@@ -157,8 +174,8 @@ def train_model():
     
     try:
         recognizer = cv2.face.LBPHFaceRecognizer_create(
-            radius=2,
-            neighbors=12,
+            radius=1,
+            neighbors=8,
             grid_x=8,
             grid_y=8,
             threshold=threshold

@@ -132,7 +132,7 @@
                     throw new Error('Camera API unavailable - open this page via http://localhost:5000 (browsers only allow cameras on localhost or HTTPS, not on IP addresses)');
                 }
                 stream = await navigator.mediaDevices.getUserMedia({ 
-                    video: { width: 320, height: 240 }, 
+                    video: { width: { ideal: 640 }, height: { ideal: 480 } }, 
                     audio: false 
                 });
                 document.getElementById('video').srcObject = stream;
@@ -158,9 +158,9 @@
             const canvas = document.getElementById('canvas');
             const ctx = canvas.getContext('2d');
             
-            canvas.width = 200;
-            canvas.height = 200;
-            ctx.drawImage(video, 0, 0, 200, 200);
+            canvas.width = video.videoWidth || 640;
+            canvas.height = video.videoHeight || 480;
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
             
             const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
             capturedPhotos.push(dataUrl);
