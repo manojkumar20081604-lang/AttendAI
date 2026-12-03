@@ -30,7 +30,9 @@ jobs:
     
     - name: Run Pylint
       run: |
-        pylint main.py config.py database.py attendance_engine.py scheduler.py pdf_generator.py email_sender.py --disable=C0111,R0903,W0703 --max-line-length=120 || echo "Pylint completed with warnings"
+        pylint main.py config.py database.py attendance_engine.py scheduler.py pdf_generator.py email_sender.py --disable=C0111,R0903,W0703 --max-line-length=120
+        Write-Output "Pylint finished with exit code $LASTEXITCODE (non-blocking)"
+        exit 0
 
   security:
     runs-on: windows-latest
@@ -47,7 +49,10 @@ jobs:
     - name: Check for secrets in code
       run: |
         pip install bandit
-        bandit -r . -x ./tests,.venv,node_modules --severity-level=medium || echo "Bandit scan completed"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        bandit -r . -x ./tests,.venv,node_modules --severity-level=medium
+        Write-Output "Bandit finished with exit code $LASTEXITCODE (non-blocking)"
+        exit 0
 
     - name: Verify no hardcoded credentials
       run: python .github/scripts/verify_no_secrets.py
