@@ -30,17 +30,23 @@ def show_status():
     print_header("SYSTEM STATUS")
     print(f"  Class:            {config.ATTENDANCE_CONFIG.get('class_name', '-')}")
     print(f"  College:          {config.ATTENDANCE_CONFIG.get('college_name', '-')}")
-    print(f"  Registered:       {stats.get('total_people', 0)} people "
-          f"({stats.get('total_students', 0)} students)")
+    print(
+        f"  Registered:       {stats.get('total_people', 0)} people "
+        f"({stats.get('total_students', 0)} students)"
+    )
     print(f"  Present today:    {stats.get('present_today', 0)}")
-    print(f"  Trained model:    {'READY' if config.TRAINER_FILE.exists() else 'NOT TRAINED'}")
+    print(
+        f"  Trained model:    {'READY' if config.TRAINER_FILE.exists() else 'NOT TRAINED'}"
+    )
     print(f"  Email alerts:     {'ENABLED' if email.get('enabled') else 'DISABLED'}")
     print(f"  Sender email:     {email.get('sender_email') or 'NOT SET'}")
     print(f"  Class advisor:    {email.get('class_advisor_email') or 'NOT SET'}")
     print(f"  HOD:              {email.get('hod_email') or 'NOT SET'}")
     if batch:
-        print(f"  Batch:            day {batch.get('days_elapsed')} "
-              f"(ends {batch.get('end_date')})")
+        print(
+            f"  Batch:            day {batch.get('days_elapsed')} "
+            f"(ends {batch.get('end_date')})"
+        )
     else:
         print("  Batch:            none active")
 
@@ -57,7 +63,10 @@ def start_electron():
 
     if not (electron_dir / "node_modules").exists():
         print("[INFO] Installing Electron dependencies (first run)...")
-        if subprocess.run(["npm", "install"], cwd=electron_dir, shell=True).returncode != 0:
+        if (
+            subprocess.run(["npm", "install"], cwd=electron_dir, shell=True).returncode
+            != 0
+        ):
             print("[ERROR] npm install failed")
             return
 

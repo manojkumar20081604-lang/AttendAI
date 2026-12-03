@@ -57,12 +57,12 @@ jobs:
     
     - name: Install linting tools
       run: |
-        pip install flake8 black pylint
-    
+        pip install flake8 "black==24.10.0" pylint
+
     - name: Run Flake8
       run: |
-        flake8 . --count --show-source --statistics --select=E9,F63,F7,F82 --exclude=venv,__pycache__
-    
+        flake8 . --count --show-source --statistics --select=E9,F63,F7,F82 --exclude=venv,__pycache__,node_modules
+
     - name: Run Black check
       run: |
-        black --check . --exclude='/(\.git|\.venv|__pycache__|build|dist)/'
+        black --check . --exclude='/(\.git|\.venv|__pycache__|build|dist|node_modules)/'

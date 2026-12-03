@@ -10,6 +10,7 @@ from pathlib import Path
 
 try:
     from dotenv import load_dotenv
+
     _env_path = Path(__file__).parent / ".env"
     load_dotenv(_env_path)
 except ImportError:
@@ -28,11 +29,21 @@ ATTENDANCE_PHOTOS_DIR = ATTENDANCE_DIR / "photos"
 LOGS_DIR = BASE_DIR / "logs"
 
 # Create directories with error handling
-for directory in [DATASET_DIR, TRAINER_DIR, UNKNOWN_DIR, ATTENDANCE_DIR, KNOWN_FACES_DIR, REPORTS_DIR, ATTENDANCE_PHOTOS_DIR, LOGS_DIR]:
+for directory in [
+    DATASET_DIR,
+    TRAINER_DIR,
+    UNKNOWN_DIR,
+    ATTENDANCE_DIR,
+    KNOWN_FACES_DIR,
+    REPORTS_DIR,
+    ATTENDANCE_PHOTOS_DIR,
+    LOGS_DIR,
+]:
     try:
         directory.mkdir(exist_ok=True)
     except OSError as e:
         import sys
+
         print(f"Warning: Could not create directory {directory}: {e}", file=sys.stderr)
 
 HAAR_CASCADE_PATH = BASE_DIR / "haarcascade_frontalface_default.xml"
@@ -64,7 +75,7 @@ def _validate_time_format(value, default):
     """Validate time format (HH:MM). Returns default if invalid."""
     if not value:
         return default
-    pattern = r'^([01]?[0-9]|2[0-3]):([0-5][0-9])$'
+    pattern = r"^([01]?[0-9]|2[0-3]):([0-5][0-9])$"
     if re.match(pattern, str(value)):
         return str(value)
     return default
@@ -124,7 +135,10 @@ EMAIL_CONFIG = {
 if _email_sender and "@" not in _email_sender:
     EMAIL_CONFIG["sender_email"] = ""
 
-if EMAIL_CONFIG.get("class_advisor_email") and "@" not in EMAIL_CONFIG["class_advisor_email"]:
+if (
+    EMAIL_CONFIG.get("class_advisor_email")
+    and "@" not in EMAIL_CONFIG["class_advisor_email"]
+):
     EMAIL_CONFIG["class_advisor_email"] = ""
 
 if EMAIL_CONFIG.get("hod_email") and "@" not in EMAIL_CONFIG["hod_email"]:
@@ -147,20 +161,30 @@ ATTENDANCE_CONFIG = {
     # Performance optimization settings
     "detect_scale_factor": 0.5,  # Scale frame for detection (lower = faster)
     "track_faces": True,  # Enable face tracking between detections
-    "camera_width": 640,   # Camera resolution width
+    "camera_width": 640,  # Camera resolution width
     "camera_height": 480,  # Camera resolution height
     "process_every_nth": 3,  # Process detection every N frames, track in between
     "max_faces_per_frame": 10,  # Limit faces processed per frame for performance
 }
 
 SCHEDULE_CONFIG = {
-    "attendance_start": _validate_time_format(os.getenv("ATTENDANCE_START", "09:00"), "09:00"),
-    "attendance_stop": _validate_time_format(os.getenv("ATTENDANCE_STOP", "09:30"), "09:30"),
+    "attendance_start": _validate_time_format(
+        os.getenv("ATTENDANCE_START", "09:00"), "09:00"
+    ),
+    "attendance_stop": _validate_time_format(
+        os.getenv("ATTENDANCE_STOP", "09:30"), "09:30"
+    ),
     "day_end": _validate_time_format(os.getenv("DAY_END", "16:30"), "16:30"),
     "batch_days": _validate_int(env_batch_days, 30, 1, 365),
-    "low_attendance_threshold": _validate_int(os.getenv("LOW_ATTENDANCE_THRESHOLD", ""), 75, 50, 95),
-    "low_attendance_days": _validate_int(os.getenv("LOW_ATTENDANCE_DAYS", ""), 30, 7, 90),
-    "send_low_attendance_alerts": _get_bool(os.getenv("SEND_LOW_ATTENDANCE_ALERTS", "true")),
+    "low_attendance_threshold": _validate_int(
+        os.getenv("LOW_ATTENDANCE_THRESHOLD", ""), 75, 50, 95
+    ),
+    "low_attendance_days": _validate_int(
+        os.getenv("LOW_ATTENDANCE_DAYS", ""), 30, 7, 90
+    ),
+    "send_low_attendance_alerts": _get_bool(
+        os.getenv("SEND_LOW_ATTENDANCE_ALERTS", "true")
+    ),
 }
 
 # Secure secret key - generate if not set or using default
@@ -176,13 +200,19 @@ FLASK_DEBUG = _get_bool(os.getenv("FLASK_DEBUG", "false"))
 
 # Authentication Settings
 AUTH_CONFIG = {
-    "session_timeout": _validate_int(os.getenv("SESSION_TIMEOUT", ""), 3600, 300, 86400),
+    "session_timeout": _validate_int(
+        os.getenv("SESSION_TIMEOUT", ""), 3600, 300, 86400
+    ),
 }
 
 # Warn if debug mode is enabled
 if FLASK_DEBUG:
     import sys
-    print("WARNING: Flask debug mode is ENABLED. Do not use in production!", file=sys.stderr)
+
+    print(
+        "WARNING: Flask debug mode is ENABLED. Do not use in production!",
+        file=sys.stderr,
+    )
 
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
 if LOG_LEVEL not in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"):

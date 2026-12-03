@@ -22,9 +22,15 @@ logger = get_logger()
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Run attendance monitoring continuously")
-    parser.add_argument("--headless", action="store_true", help="run without the camera preview window")
-    parser.add_argument("--demo", action="store_true", help="run in demo mode (no camera)")
+    parser = argparse.ArgumentParser(
+        description="Run attendance monitoring continuously"
+    )
+    parser.add_argument(
+        "--headless", action="store_true", help="run without the camera preview window"
+    )
+    parser.add_argument(
+        "--demo", action="store_true", help="run in demo mode (no camera)"
+    )
     args = parser.parse_args()
 
     print("=" * 70)
@@ -40,7 +46,9 @@ def main():
 
     engine = get_engine()
     if engine.recognizer is None:
-        print("[WARNING] No trained model found. Register people and run train.py first.")
+        print(
+            "[WARNING] No trained model found. Register people and run train.py first."
+        )
 
     engine.start_camera(mode="monitoring", demo_mode=args.demo, headless=args.headless)
 

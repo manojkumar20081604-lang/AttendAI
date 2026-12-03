@@ -28,12 +28,16 @@ def reset_system():
     print("  RESET ATTENDAI")
     print("=" * 50)
 
-    confirm = input(
-        "\nThis will DELETE all data:\n- Registered faces\n- Trained model\n"
-        "- Attendance records\n- Database\n\nAre you sure? (yes/no): "
-    ).strip().lower()
+    confirm = (
+        input(
+            "\nThis will DELETE all data:\n- Registered faces\n- Trained model\n"
+            "- Attendance records\n- Database\n\nAre you sure? (yes/no): "
+        )
+        .strip()
+        .lower()
+    )
 
-    if confirm != 'yes':
+    if confirm != "yes":
         logger.info("Reset cancelled by user")
         return False
 

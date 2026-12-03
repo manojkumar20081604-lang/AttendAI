@@ -1,0 +1,12 @@
+[flake8]
+max-line-length = 120
+extend-ignore = E203
+exclude =
+    venv,
+    .venv,
+    __pycache__,
+    .git,
+    build,
+    dist,
+    node_modules,
+    tests

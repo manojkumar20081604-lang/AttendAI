@@ -22,20 +22,21 @@ _DEFAULT_USERS = {
     "admin": {
         "password_hash": hashlib.sha256("admin123".encode()).hexdigest(),
         "role": "admin",
-        "name": "Administrator"
+        "name": "Administrator",
     },
     "viewer": {
         "password_hash": hashlib.sha256("viewer123".encode()).hexdigest(),
-        "role": "viewer", 
-        "name": "Viewer Account"
-    }
+        "role": "viewer",
+        "name": "Viewer Account",
+    },
 }
+
 
 # Load users from database settings if configured
 def _get_users():
     """Get users from database or defaults."""
     users = dict(_DEFAULT_USERS)
-    
+
     # Check if custom admin is set (only if not empty/default)
     try:
         custom_admin = database.get_setting("admin_user")
@@ -43,12 +44,14 @@ def _get_users():
     except Exception as e:
         logger.warning(f"Could not load custom admin credentials: {e}")
         return users
-    
+
     # Only override if both are set and not default-like values
     if custom_admin and custom_pass and len(custom_pass) >= 6:
         if custom_pass.startswith("pbkdf2_sha256$"):
             password_hash = custom_pass
-        elif len(custom_pass) == 64 and all(ch in "0123456789abcdef" for ch in custom_pass.lower()):
+        elif len(custom_pass) == 64 and all(
+            ch in "0123456789abcdef" for ch in custom_pass.lower()
+        ):
             password_hash = custom_pass  # legacy unsalted SHA256
         else:
             # Migrate plaintext password to a salted hash
@@ -57,9 +60,9 @@ def _get_users():
         users["admin"] = {
             "password_hash": password_hash,
             "role": "admin",
-            "name": "Administrator"
+            "name": "Administrator",
         }
-    
+
     return users
 
 
@@ -80,24 +83,36 @@ def _hash_password_secure(password, salt=None, iterations=_PBKDF2_ITERATIONS):
 
 def login_required(f):
     """Decorator to require authentication."""
+
     @wraps(f)
     def decorated(*args, **kwargs):
         if not is_authenticated():
             if request.is_json:
-                return jsonify({"error": "Authentication required", "code": "AUTH_REQUIRED"}), 401
+                return (
+                    jsonify(
+                        {"error": "Authentication required", "code": "AUTH_REQUIRED"}
+                    ),
+                    401,
+                )
             return jsonify({"error": "Please login first"}), 401
         return f(*args, **kwargs)
+
     return decorated
 
 
 def admin_required(f):
     """Decorator to require admin role."""
+
     @wraps(f)
     @login_required
     def decorated(*args, **kwargs):
-        if session.get('role') != 'admin':
-            return jsonify({"error": "Admin access required", "code": "ADMIN_REQUIRED"}), 403
+        if session.get("role") != "admin":
+            return (
+                jsonify({"error": "Admin access required", "code": "ADMIN_REQUIRED"}),
+                403,
+            )
         return f(*args, **kwargs)
+
     return decorated
 
 
@@ -123,64 +138,60 @@ def verify_password(password, password_hash):
 def authenticate(username, password):
     """Authenticate user. Returns user dict or None."""
     users = _get_users()
-    
+
     user = users.get(username)
     if not user:
         return None
-    
-    if verify_password(password, user['password_hash']):
-        return {
-            "username": username,
-            "role": user['role'],
-            "name": user['name']
-        }
-    
+
+    if verify_password(password, user["password_hash"]):
+        return {"username": username, "role": user["role"], "name": user["name"]}
+
     return None
 
 
 def change_password(username, old_password, new_password):
     """Change user password. Returns True on success."""
     users = _get_users()
-    
+
     user = users.get(username)
     if not user:
         return False
-    
-    if not verify_password(old_password, user['password_hash']):
+
+    if not verify_password(old_password, user["password_hash"]):
         return False
-    
+
     # Save to database
     if username == "admin":
         database.set_setting("admin_user", username)
         database.set_setting("admin_password", _hash_password_secure(new_password))
         logger.info(f"Password changed for user: {username}")
         return True
-    
+
     return False
 
 
 def is_authenticated():
     """Check if current session is authenticated and not expired."""
-    if 'user' not in session:
+    if "user" not in session:
         return False
-    
-    login_time = session.get('login_time', 0)
+
+    login_time = session.get("login_time", 0)
     timeout = config.AUTH_CONFIG.get("session_timeout", 3600)
     if login_time and time.time() - login_time > timeout:
         session.clear()
         return False
-    
+
     return True
 
 
 def get_current_user():
     """Get current authenticated user."""
-    if 'user' not in session:
+    if "user" not in session:
         return None
     return {
-        "username": session.get('user'),
-        "role": session.get('role'),
-        "name": session.get('name')
+        "username": session.get("user"),
+        "role": session.get("role"),
+        "name": session.get("name"),
     }
 
 

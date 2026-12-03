@@ -26,7 +26,8 @@ class TestBatchReminders:
     def test_reminder_sent_once_per_milestone(self, test_db, monkeypatch):
         calls = []
         monkeypatch.setattr(
-            scheduler.email_sender, "send_batch_ending_reminder",
+            scheduler.email_sender,
+            "send_batch_ending_reminder",
             lambda days: calls.append(days),
         )
         database.create_batch()
@@ -50,7 +51,8 @@ class TestBatchReminders:
         """If the app was down on day 5, the reminder still goes out later"""
         calls = []
         monkeypatch.setattr(
-            scheduler.email_sender, "send_batch_ending_reminder",
+            scheduler.email_sender,
+            "send_batch_ending_reminder",
             lambda days: calls.append(days),
         )
         database.create_batch()
@@ -67,7 +69,8 @@ class TestBatchReminders:
     def test_no_reminder_without_batch(self, test_db, monkeypatch):
         calls = []
         monkeypatch.setattr(
-            scheduler.email_sender, "send_batch_ending_reminder",
+            scheduler.email_sender,
+            "send_batch_ending_reminder",
             lambda days: calls.append(days),
         )
 
@@ -79,9 +82,15 @@ class TestBatchExpiryHandling:
     """Batch closing must never happen before the end date"""
 
     def test_active_batch_not_closed_early(self, test_db, monkeypatch):
-        monkeypatch.setattr(scheduler.email_sender, "send_monthly_report", lambda p: None)
-        monkeypatch.setattr(scheduler.email_sender, "send_renewal_reminder", lambda: None)
-        monkeypatch.setattr(scheduler.pdf_generator, "generate_monthly_report", lambda: None)
+        monkeypatch.setattr(
+            scheduler.email_sender, "send_monthly_report", lambda p: None
+        )
+        monkeypatch.setattr(
+            scheduler.email_sender, "send_renewal_reminder", lambda: None
+        )
+        monkeypatch.setattr(
+            scheduler.pdf_generator, "generate_monthly_report", lambda: None
+        )
 
         database.create_batch()
         _set_days_remaining(1)
@@ -91,9 +100,15 @@ class TestBatchExpiryHandling:
         assert database.get_active_batch() is not None
 
     def test_expired_batch_is_closed(self, test_db, monkeypatch):
-        monkeypatch.setattr(scheduler.email_sender, "send_monthly_report", lambda p: None)
-        monkeypatch.setattr(scheduler.email_sender, "send_renewal_reminder", lambda: None)
-        monkeypatch.setattr(scheduler.pdf_generator, "generate_monthly_report", lambda: None)
+        monkeypatch.setattr(
+            scheduler.email_sender, "send_monthly_report", lambda p: None
+        )
+        monkeypatch.setattr(
+            scheduler.email_sender, "send_renewal_reminder", lambda: None
+        )
+        monkeypatch.setattr(
+            scheduler.pdf_generator, "generate_monthly_report", lambda: None
+        )
 
         database.create_batch()
         _set_days_remaining(-1)
@@ -105,4 +120,5 @@ class TestBatchExpiryHandling:
 
 if __name__ == "__main__":
     import pytest
+
     pytest.main([__file__, "-v"])
