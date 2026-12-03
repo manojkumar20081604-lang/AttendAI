@@ -112,7 +112,7 @@ async function createWindow() {
     height: 800,
     minWidth: 800,
     minHeight: 600,
-    title: 'Smart Attendance System',
+    title: 'AttendAI',
     icon: undefined,
     webPreferences: {
       nodeIntegration: false,
@@ -127,7 +127,7 @@ async function createWindow() {
     <html>
       <body style="display:flex;justify-content:center;align-items:center;height:100vh;margin:0;background:#1a237e;font-family:Arial,sans-serif;">
         <div style="text-align:center;color:white;">
-          <h1>Smart Attendance System</h1>
+          <h1>AttendAI</h1>
           <p>Loading...</p>
           <p>Starting Flask server...</p>
         </div>
